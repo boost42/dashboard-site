@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Call QA Dashboard — Real-Time Analytics</title>
+  <meta name="description" content="Real-time call center quality assurance dashboard with analytics from Google Sheets via n8n workflow. Monitor inbound/outbound calls, alerts, and email statuses." />
+
+  <!-- Google Font: IBM Plex Sans -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+
+  <!-- jsrsasign (for JWT signing with service account) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jsrsasign/11.1.0/jsrsasign-all-min.js"></script>
+
+  <!-- Dashboard Stylesheet -->
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+<!-- ═════════════════════════ HEADER ═════════════════════════ -->
+<header>
+  <div class="header-left">
+    <h1>📞 Call QA Dashboard</h1>
+    <p>Real-time call center analytics from Google Sheets</p>
+  </div>
+  <div class="header-right">
+    <!-- Dark mode toggle -->
+    <button class="toggle-track" id="darkToggle" title="Toggle dark mode" aria-label="Toggle dark mode">
+      <div class="toggle-thumb"></div>
+    </button>
+
+    <!-- Print / PDF -->
+    <button class="btn-icon" id="printBtn" title="Export PDF">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="6 9 6 2 18 2 18 9"/>
+        <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/>
+        <rect x="6" y="14" width="12" height="8"/>
+      </svg>
+    </button>
+
+    <!-- Download CSV -->
+    <button class="btn" id="csvBtn" title="Download CSV">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+        <polyline points="7 10 12 15 17 10"/>
+        <line x1="12" y1="15" x2="12" y2="3"/>
+      </svg>
+      Export CSV
+    </button>
+
+    <!-- Refresh split button -->
+    <div class="split-btn dropdown-wrapper" id="refreshWrapper">
+      <button class="split-main" id="refreshBtn">
+        <svg id="refreshIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="23 4 23 10 17 10"/>
+          <polyline points="1 20 1 14 7 14"/>
+          <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+        </svg>
+        Refresh
+      </button>
+      <button class="split-arrow" id="refreshArrow">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px">
+          <polyline points="6 9 12 15 18 9"/>
+        </svg>
+      </button>
+      <div class="dropdown-menu" id="refreshMenu">
+        <button data-ms="0" id="opt-manual">Manual refresh <span class="check" id="check-manual">✓</span></button>
+        <hr class="dropdown-sep"/>
+        <button data-ms="30000" id="opt-30s">Every 30 sec <span class="check" id="check-30s" style="display:none">✓</span></button>
+        <button data-ms="60000" id="opt-1m">Every 1 min <span class="check" id="check-1m" style="display:none">✓</span></button>
+        <button data-ms="300000" id="opt-5m">Every 5 min <span class="check" id="check-5m" style="display:none">✓</span></button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<!-- ═════════════════════════ MAIN ═════════════════════════ -->
+<main>
+  <!-- Status bar -->
+  <div class="status-bar">
+    <div class="status-dot" id="statusDot"></div>
+    <span id="statusText">Loading data…</span>
+  </div>
+
+  <!-- KPI Cards -->
+  <section class="kpi-grid" id="kpiGrid">
+    <div class="kpi-card" id="kpi-total-calls">
+      <div class="kpi-header">
+        <span class="kpi-label">Total Calls</span>
+        <div class="kpi-icon" style="background:#e0effe">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#0079f2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 12 19.79 19.79 0 0 1 1.61 3.18 2 2 0 0 1 3.6 1h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L7.91 8.6a16 16 0 0 0 6 6l.86-.86a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
+          </svg>
+        </div>
+      </div>
+      <div class="kpi-value" id="kpiTotal"><div class="skeleton skeleton-value"></div></div>
+      <div class="kpi-sub" id="kpiTotalSub"><div class="skeleton skeleton-sub"></div></div>
+    </div>
+
+    <div class="kpi-card" id="kpi-inbound">
+      <div class="kpi-header">
+        <span class="kpi-label">Inbound</span>
+        <div class="kpi-icon" style="background:#dcfce7">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#009118" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/>
+            <polyline points="17 6 23 6 23 12"/>
+          </svg>
+        </div>
+      </div>
+      <div class="kpi-value" id="kpiInbound"><div class="skeleton skeleton-value"></div></div>
+      <div class="kpi-sub" id="kpiInboundSub"><div class="skeleton skeleton-sub"></div></div>
+    </div>
+
+    <div class="kpi-card" id="kpi-outbound">
+      <div class="kpi-header">
+        <span class="kpi-label">Outbound</span>
+        <div class="kpi-icon" style="background:#fef9c3">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#d97706" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="23 18 13.5 8.5 8.5 13.5 1 6"/>
+            <polyline points="17 18 23 18 23 12"/>
+          </svg>
+        </div>
+      </div>
+      <div class="kpi-value" id="kpiOutbound"><div class="skeleton skeleton-value"></div></div>
+      <div class="kpi-sub" id="kpiOutboundSub"><div class="skeleton skeleton-sub"></div></div>
+    </div>
+
+    <div class="kpi-card" id="kpi-alerts">
+      <div class="kpi-header">
+        <span class="kpi-label">Alerts</span>
+        <div class="kpi-icon" style="background:#fee2e2">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#a60808" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+            <line x1="12" y1="9" x2="12" y2="13"/>
+            <line x1="12" y1="17" x2="12.01" y2="17"/>
+          </svg>
+        </div>
+      </div>
+      <div class="kpi-value" id="kpiAlerts"><div class="skeleton skeleton-value"></div></div>
+      <div class="kpi-sub" id="kpiAlertsSub"><div class="skeleton skeleton-sub"></div></div>
+    </div>
+
+    <div class="kpi-card" id="kpi-avg-score">
+      <div class="kpi-header">
+        <span class="kpi-label">Avg Score</span>
+        <div class="kpi-icon" style="background:#f3e8ff">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#9333ea" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+          </svg>
+        </div>
+      </div>
+      <div class="kpi-value" id="kpiAvgScore"><div class="skeleton skeleton-value"></div></div>
+      <div class="kpi-sub" id="kpiAvgScoreSub"><div class="skeleton skeleton-sub"></div></div>
+    </div>
+  </section>
+
+  <!-- Monthly Call Volume Chart (full width) -->
+  <div class="chart-card" id="chart-monthly" style="margin-bottom:16px">
+    <div class="chart-header">
+      <div>
+        <div class="chart-title">📊 Monthly Call Volume</div>
+        <div class="chart-subtitle">Total call logs per month</div>
+      </div>
+    </div>
+    <div class="chart-body">
+      <div class="skeleton chart-skeleton" id="monthSkeleton"></div>
+      <canvas id="monthChart" style="display:none; max-height:280px"></canvas>
+      <div class="error-state" id="monthError" style="display:none">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+        <span>No data available</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Monthly Avg Score Chart (full width) -->
+  <div class="chart-card" id="chart-monthScore" style="margin-bottom:16px">
+    <div class="chart-header">
+      <div>
+        <div class="chart-title">📈 Avg Score Per Month</div>
+        <div class="chart-subtitle">Average score over time</div>
+      </div>
+    </div>
+    <div class="chart-body">
+      <div class="skeleton chart-skeleton" id="monthScoreSkeleton"></div>
+      <canvas id="monthScoreChart" style="display:none; max-height:280px"></canvas>
+      <div class="error-state" id="monthScoreError" style="display:none">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+        <span>No data available</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- New 2-col grids for Length and Dept -->
+  <div class="charts-grid" style="margin-bottom:16px">
+    <div class="chart-card" id="chart-length">
+      <div class="chart-header">
+        <div>
+          <div class="chart-title">⏱️ Avg Call Length (mins)</div>
+          <div class="chart-subtitle">By call direction</div>
+        </div>
+      </div>
+      <div class="chart-body">
+        <div class="skeleton chart-skeleton" id="lengthSkeleton"></div>
+        <canvas id="lengthChart" style="display:none; max-height:240px"></canvas>
+        <div class="error-state" id="lengthError" style="display:none">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          <span>No data available</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="chart-card" id="chart-dept">
+      <div class="chart-header">
+        <div>
+          <div class="chart-title">🏢 Department Breakdown</div>
+          <div class="chart-subtitle">Volume by department</div>
+        </div>
+      </div>
+      <div class="chart-body">
+        <div class="skeleton chart-skeleton" id="deptSkeleton"></div>
+        <canvas id="deptChart" style="display:none; max-height:240px"></canvas>
+        <div class="error-state" id="deptError" style="display:none">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          <span>No data available</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- New 2-col grids for Alert Density and Leaderboard -->
+  <div class="charts-grid" style="margin-bottom:16px">
+    <div class="chart-card" id="chart-alertDensity">
+      <div class="chart-header">
+        <div>
+          <div class="chart-title">⚠️ Alert Density</div>
+          <div class="chart-subtitle">% of calls triggering alerts by Dept</div>
+        </div>
+      </div>
+      <div class="chart-body">
+        <div class="skeleton chart-skeleton" id="alertDensitySkeleton"></div>
+        <canvas id="alertDensityChart" style="display:none; max-height:240px"></canvas>
+        <div class="error-state" id="alertDensityError" style="display:none">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          <span>No data available</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="chart-card" id="leaderboard-card" style="overflow-x: auto;">
+      <div class="chart-header">
+        <div>
+          <div class="chart-title">🏆 Contractor Leaderboard</div>
+          <div class="chart-subtitle">Volume, alerts, and pass rate</div>
+        </div>
+      </div>
+      <div class="chart-body" style="padding:0">
+          <table class="data-table" id="contractorTable" style="display:none; min-width: 400px;">
+            <thead>
+              <tr>
+                <th>Contractor</th>
+                <th style="text-align:right">Calls</th>
+                <th style="text-align:right">Alerts</th>
+                <th style="text-align:right">Alert Rate</th>
+                <th style="text-align:right">Avg Score</th>
+              </tr>
+            </thead>
+            <tbody id="contractorTbody">
+            </tbody>
+          </table>
+          <div class="skeleton chart-skeleton" id="leaderboardSkeleton" style="margin:20px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2-col: Inbound/Outbound + Alert Status -->
+  <div class="charts-grid" style="margin-bottom:16px">
+    <div class="chart-card" id="chart-iob">
+      <div class="chart-header">
+        <div>
+          <div class="chart-title">📞 Inbound vs Outbound</div>
+          <div class="chart-subtitle">Call direction breakdown</div>
+        </div>
+      </div>
+      <div class="chart-body">
+        <div class="skeleton chart-skeleton" id="iobSkeleton"></div>
+        <canvas id="iobChart" style="display:none; max-height:240px"></canvas>
+        <div class="error-state" id="iobError" style="display:none">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          <span>No data available</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="chart-card" id="chart-alerts">
+      <div class="chart-header">
+        <div>
+          <div class="chart-title">🚨 Alert Status</div>
+          <div class="chart-subtitle">Calls flagged for review (True / False)</div>
+        </div>
+      </div>
+      <div class="chart-body">
+        <div class="skeleton chart-skeleton" id="alertSkeleton"></div>
+        <canvas id="alertChart" style="display:none; max-height:240px"></canvas>
+        <div class="error-state" id="alertError" style="display:none">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          <span>No data available</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2-col: Per Day Email + Per Week Email Status -->
+  <div class="charts-grid">
+    <div class="chart-card" id="chart-day-email">
+      <div class="chart-header">
+        <div>
+          <div class="chart-title">📧 Per Day Email Status</div>
+          <div class="chart-subtitle">Daily email delivery (Sent vs Not Sent)</div>
+        </div>
+      </div>
+      <div class="chart-body">
+        <div class="skeleton chart-skeleton" id="dayEmailSkeleton"></div>
+        <canvas id="dayEmailChart" style="display:none; max-height:240px"></canvas>
+        <div class="error-state" id="dayEmailError" style="display:none">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          <span>No data available</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="chart-card" id="chart-week-email">
+      <div class="chart-header">
+        <div>
+          <div class="chart-title">📬 Per Week Email Status</div>
+          <div class="chart-subtitle">Weekly email delivery (Sent vs Not Sent)</div>
+        </div>
+      </div>
+      <div class="chart-body">
+        <div class="skeleton chart-skeleton" id="weekEmailSkeleton"></div>
+        <canvas id="weekEmailChart" style="display:none; max-height:240px"></canvas>
+        <div class="error-state" id="weekEmailError" style="display:none">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          <span>No data available</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<!-- ═════════════════════════ FOOTER ═════════════════════════ -->
+<footer>
+  Call QA Dashboard · Data sourced from Google Sheets via n8n workflow · Auto-refreshes on schedule
+</footer>
+
+<!-- Dashboard Script -->
+<script src="script.js"></script>
+</body>
+</html>
